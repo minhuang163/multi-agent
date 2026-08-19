@@ -1,0 +1,162 @@
+server:
+  port: 28612
+
+spring:
+  application:
+    name: coding-agent-service
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  # Spring Boot 2.4+ 新配置机制：通过 spring.config.import 从 Nacos 配置中心导入远程配置
+  # optional: 前缀表示远程配置不存在时不阻塞启动
+  config:
+    import:
+      - optional:nacos:llm-config.yaml?group=${NACOS_CONFIG_GROUP:DEFAULT_GROUP}&refreshEnabled=true
+      - optional:nacos:subAgent-config.yaml?group=${NACOS_CONFIG_GROUP:DEFAULT_GROUP}&refreshEnabled=true
+  cloud:
+    nacos:
+      discovery:
+        enabled: true
+        namespace: ${NACOS_NAMESPACE:public}
+        server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+      # Nacos 配置中心（原 bootstrap.yml 配置迁移至此，Spring Boot 4.x 默认不再加载 bootstrap.yml）
+      config:
+        server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+        namespace: ${NACOS_NAMESPACE:public}
+        group: ${NACOS_CONFIG_GROUP:DEFAULT_GROUP}
+        file-extension: yaml
+        prefix: llm-config
+        refresh-enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DB:0}
+      timeout: 3000ms
+      client-type: jedis
+      jedis:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 2
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    driver-class-name: ${MYSQL_DRIVER_CLASS_NAME:com.mysql.cj.jdbc.Driver}
+    url: jdbc:mysql://${MYSQL_HOST:}:${MYSQL_PORT:}/${MYSQL_DATABASE:harness_agent}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai
+    username: ${MYSQL_USER:}
+    password: ${MYSQL_PASSWORD:}
+    druid:
+      initial-size: 5
+      min-idle: 5
+      max-active: 20
+      max-wait: 60000
+      filters: stat,wall,slf4j
+      connection-properties: druid.stat.mergeSql=true;druid.stat.slowSqlMillis=5000
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
+      #autoconfigure:
+      #exclude:
+      #- com.alibaba.cloud.nacos.endpoint.NacosDiscoveryEndpointAutoConfiguration
+
+# ---------- Agent 配置 ----------
+agent:
+  workspace: ${HARNESS_WORKSPACE:.agentscope/workspace}
+  name: coding_assistant
+  description: 专业的编码助手
+  system-prompt: >
+    你是一个专业的编码助手，需要帮助用户解决问题和编写代码。请使用中文回答问题。
+  max-iters: ${AGENT_MAX_ITERS:10}
+# 主开关（默认开启）
+agentscope:
+  nacos:
+    enabled: true
+    server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+    namespace: ${NACOS_NAMESPACE:public}
+# ---------- A2A ----------
+a2a:
+  host: 127.0.0.1
+  port: 28612
+  name: coding_assistant
+  description: 专业的编码助手
+  path: /a2a
+  transport: JSONRPC
+  version: 1.0.0
+  api-key: ${A2A_API_KEY:}
+  rate-limit:
+    enabled: ${A2A_RATE_LIMIT_ENABLED:true}
+    max-requests: ${A2A_RATE_LIMIT_MAX_REQUESTS:60}
+    window-seconds: ${A2A_RATE_LIMIT_WINDOW_SECONDS:60}
+
+llm:
+  provider: ${LLM_PROVIDER:openai-compatible}
+  api-key: ${LLM_API_KEY:}
+  model-name: ${LLM_MODEL_NAME:glm-4.5-air}
+  base-url: ${LLM_BASE_URL:https://open.bigmodel.cn/api/paas/v4}
+  stream: ${LLM_STREAM:true}
+  endpoint-path: ${LLM_ENDPOINT_PATH:/chat/completions}
+  max-tokens: ${LLM_MAX_TOKENS:2048}
+  temperature: ${LLM_TEMPERATURE:0.7}
+  # === 本地 Ollama 配置 ===
+  #ollama:
+  #  api-key: ollama
+  #  model-name: qwen2.5:7b
+  #  base-url: http://localhost:11434/v1
+
+# === Elasticsearch 配置 ===
+elasticsearch:
+  host: localhost
+  port: 9200
+  index-name: coding_knowledge
+  username:
+  password:
+  ssl: false
+
+# === Embedding 配置 ===
+embedding:
+  model: all-minilm:l6-v2
+  base-url: http://localhost:11434/v1
+  dimension: 384
+
+# === Rerank 重排序配置 ===
+rerank:
+  enabled: true
+  top-n: 10
+  max-chunks: 5
+
+# === Hybrid 混合检索配置 ===
+hybrid:
+  rrf-k: 60
+
+# === Cross-Encoder 重排序配置 ===
+cross-encoder:
+  enabled: true
+  top-n: 5
+  max-chunks: 5
+
+# === 上下文长度控制配置 ===
+context:
+  max-total-chars: 2000
+  max-chunks: 3
+  max-content-per-chunk: 300
+
+# === 文档存储配置 ===
+docs:
+  storage:
+    path: ./docs
+
+# === 索引配置 ===
+index:
+  lucene:
+    doc-dir: ./docs
+    index-path: ./lucene_index
+    supported-extensions:
+      - .txt
+      - .md
+      - .java
+      - .xml
+      - .json
+      - .yml
+      - .yaml
+      - .pdf

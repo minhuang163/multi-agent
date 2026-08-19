@@ -1,0 +1,204 @@
+server:
+  port: 28610
+  shutdown: graceful
+  tomcat:
+    uri-encoding: UTF-8
+    charset: UTF-8
+
+spring:
+  application:
+    name: admin-agent-service
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  # Spring Boot 2.4+ 新配置机制：通过 spring.config.import 从 Nacos 配置中心导入远程配置
+  # optional: 前缀表示远程配置不存在时不阻塞启动
+  config:
+    import:
+      - optional:nacos:llm-config.yaml?group=${NACOS_CONFIG_GROUP:DEFAULT_GROUP}&refreshEnabled=true
+      - optional:nacos:subAgent-config.yaml?group=${NACOS_CONFIG_GROUP:DEFAULT_GROUP}&refreshEnabled=true
+  cloud:
+    nacos:
+      discovery:
+        enabled: true
+        namespace: ${NACOS_NAMESPACE:public}
+        server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+      # Nacos 配置中心（原 bootstrap.yml 配置迁移至此，Spring Boot 4.x 默认不再加载 bootstrap.yml）
+      config:
+        server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+        namespace: ${NACOS_NAMESPACE:public}
+        group: ${NACOS_CONFIG_GROUP:DEFAULT_GROUP}
+        file-extension: yaml
+        prefix: llm-config
+        refresh-enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DB:0}
+      timeout: 3000ms
+      client-type: jedis
+      jedis:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 2
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    driver-class-name: ${MYSQL_DRIVER_CLASS_NAME:com.mysql.cj.jdbc.Driver}
+    url: jdbc:mysql://${MYSQL_HOST:}:${MYSQL_PORT:}/${MYSQL_DATABASE:harness_agent}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai
+    username: ${MYSQL_USER:}
+    password: ${MYSQL_PASSWORD:}
+    druid:
+      initial-size: 5
+      min-idle: 5
+      max-active: 20
+      max-wait: 60000
+      filters: stat,wall,slf4j
+      connection-properties: druid.stat.mergeSql=true;druid.stat.slowSqlMillis=5000
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
+  #autoconfigure:
+    #exclude:
+      #- com.alibaba.cloud.nacos.endpoint.NacosDiscoveryEndpointAutoConfiguration
+
+
+# ---------- 会话管理配置 ----------
+session:
+  timeout-minutes: ${SESSION_TIMEOUT_MINUTES:30}
+  max-history-size: ${SESSION_MAX_HISTORY_SIZE:20}
+  persistence-enabled: ${SESSION_PERSISTENCE_ENABLED:true}
+
+# ---------- DashScope ----------
+#dashscope:
+#  api-key: ${DASHSCOPE_API_KEY:}
+#  model:
+#    name: qwen-max
+#    stream: true
+
+# ---------- Ollama 本地模型 ----------
+#llm:
+#  provider: openai-compatible
+#  api-key: ${LLM_API_KEY:ollama}
+#  model-name: ${LLM_MODEL_NAME:qwen2.5:7b}
+#  base-url: ${LLM_BASE_URL:http://localhost:11434/v1}
+#  stream: ${LLM_STREAM:true}
+#  endpoint-path: ${LLM_ENDPOINT_PATH:/v1/chat/completions}
+#  max-tokens: ${LLM_MAX_TOKENS:512}
+#  temperature: ${LLM_TEMPERATURE:0.7}
+
+# ---------- 智谱 Zhipu 模型（OpenAI 兼容协议） ----------
+# https://dashscope.aliyuncs.com/compatible-mode
+# 注意：API Key 必须通过环境变量 LLM_API_KEY 提供，禁止硬编码
+llm:
+  provider: ${LLM_PROVIDER:openai-compatible}
+  api-key: ${LLM_API_KEY:}
+  model-name: ${LLM_MODEL_NAME:glm-4.5-air}
+  base-url: ${LLM_BASE_URL:https://open.bigmodel.cn/api/paas/v4}
+  stream: ${LLM_STREAM:true}
+  endpoint-path: ${LLM_ENDPOINT_PATH:/chat/completions}
+  max-tokens: ${LLM_MAX_TOKENS:2048}
+  temperature: ${LLM_TEMPERATURE:0.7}
+
+# ---------- Token 使用优化（Token少而精）----------
+token:
+  optimization-enabled: ${TOKEN_OPTIMIZATION_ENABLED:true}
+  max-history-messages: ${TOKEN_MAX_HISTORY_MESSAGES:10}
+  max-message-length: ${TOKEN_MAX_MESSAGE_LENGTH:500}
+  estimated-total-tokens: ${TOKEN_ESTIMATED_TOTAL_TOKENS:1500}
+  cache-enabled: ${TOKEN_CACHE_ENABLED:true}
+  cache-ttl-minutes: ${TOKEN_CACHE_TTL:5}
+  summarization-enabled: ${TOKEN_SUMMARIZATION_ENABLED:false}
+  summarization-threshold: ${TOKEN_SUMMARIZATION_THRESHOLD:20}
+
+# ---------- Agent 配置 ----------
+agent:
+  workspace: ${HARNESS_WORKSPACE:.agentscope/workspace}
+  name: qa-agent
+  description: 知识问答助手
+  system-prompt: >
+    你是一个助手，需要帮助用户回答问题。请使用中文回答问题。
+  max-iters: ${AGENT_MAX_ITERS:10}
+# 主开关（默认开启）
+agentscope:
+  nacos:
+    enabled: true
+    server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+    namespace: ${NACOS_NAMESPACE:public}
+# ---------- A2A ----------
+a2a:
+  host: 127.0.0.1
+  port: 28610
+  name: qa-agent
+  description: 知识问答助手
+  path: /a2a
+  transport: JSONRPC
+  version: 1.0.0
+  api-key: ${A2A_API_KEY:}
+  rate-limit:
+    enabled: ${A2A_RATE_LIMIT_ENABLED:true}
+    max-requests: ${A2A_RATE_LIMIT_MAX_REQUESTS:60}
+    window-seconds: ${A2A_RATE_LIMIT_WINDOW_SECONDS:60}
+
+# ---------- SubAgent 自动发现（配置驱动，零代码扩展） ----------
+# 新增 SubAgent 只需在此添加一条记录，无需修改 Java 代码
+# 支持 Nacos 服务发现和 URL 直连两种方式
+sub-agents:
+  agents:
+    - name: flight-booking-agent
+      tool-name: book_flight
+      description: 搜索航班、预订机票、查询票价等出行服务
+      enabled: ${FLIGHT_AGENT_ENABLED:true}
+      discovery-type: ${FLIGHT_AGENT_DISCOVERY_TYPE:nacos}
+      service-name: ${FLIGHT_AGENT_SERVICE_NAME:flight-booking-agent}
+      url: ${FLIGHT_AGENT_URL:http://127.0.0.1:28612}
+
+
+amap-weather:
+  enabled: ${AMAP_WEATHER_ENABLED:true}
+  api-key: ${AMAP_WEATHER_API_KEY:}
+
+# ---------- Daytona ----------
+daytona:
+  enabled: true
+  control-plane-url: https://app.daytona.io/api
+  #toolbox-url: http://localhost:4000
+  api-key: ${DAYTONA_API_KEY:}
+  snapshot-id: ${DAYTONA_SNAPSHOT_ID:daytona-small}
+  region: ${DAYTONA_REGION:us}
+
+# ---------- JWT 配置 ----------
+jwt:
+  secret: ${JWT_SECRET:agentscope-skill-jwt-secret-key-32-chars-minimum-must-be-long-enough}
+  expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+  refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+
+# ---------- 引导管理员账号（无默认凭据，未配置则无法登录） ----------
+# 密码为明文，启动时由 PasswordEncoder(bcrypt) 编码后写入内存用户表
+security:
+  bootstrap-admin-username: ${SECURITY_BOOTSTRAP_ADMIN_USERNAME:admin}
+  bootstrap-admin-password: ${SECURITY_BOOTSTRAP_ADMIN_PASSWORD:password}
+  bootstrap-admin-roles: ${SECURITY_BOOTSTRAP_ADMIN_ROLES:ROLE_ADMIN}
+
+# ---------- Spring Boot Actuator（健康检查、指标监控） ----------
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health #,info,metrics,env,beans,refresh
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+    info:
+      env:
+        enabled: true
+    refresh:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}

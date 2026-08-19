@@ -1,0 +1,5 @@
+{"properties": [{
+  "name": "agent.name",
+  "type": "java.lang.String",
+  "description": "A description for 'agent.name'"
+}]}
